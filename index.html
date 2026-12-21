@@ -157,11 +157,7 @@
         <label class="block text-xs font-bold mb-1">الهدف اليومي للسعرات</label>
         <input id="goalInput" type="number" class="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" placeholder="2000" />
       </div>
-      <div>
-        <label class="block text-xs font-bold mb-1">مفتاح Gemini API (لتحليل الصور)</label>
-        <input id="apiKeyInput" type="password" class="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-left" dir="ltr" placeholder="AIza..." />
-        <p class="text-[11px] text-slate-500 mt-1">يُحفظ محلياً في جوالك فقط ولا يتم إرساله لأي جهة خارجية.</p>
-      </div>
+      <p class="text-[11px] text-slate-500">يتم تحليل الصور عبر خادم Google Apps Script الآمن دون الحاجة لإدخال مفتاح API في الجوال.</p>
       <div class="flex gap-2">
         <button onclick="saveSettings()" class="btn-touch flex-1 bg-emerald-600 text-white font-bold rounded-xl">حفظ</button>
         <button onclick="closeSettings()" class="btn-touch flex-1 bg-slate-200 dark:bg-slate-800 font-bold rounded-xl">إغلاق</button>
@@ -170,6 +166,7 @@
   </div>
 
   <script>
+    const PROXY_URL = 'https://script.google.com/macros/s/AKfycbz4dRh-1ZEglsambySpLW8ZrM1esSgxbaAQl2nHPMl_vjjAHjpgNphQPhny_RymVNlO/exec';
     let currentImageBase64 = '';
     let currentMimeType = 'image/jpeg';
     let lastResult = null;
@@ -223,45 +220,30 @@
     }
 
     async function analyzeFood() {
-      const apiKey = localStorage.getItem('geminiApiKey') || '';
-      if (!apiKey) {
-        openSettings();
-        alert('يرجى إدخال مفتاح Gemini API أولاً لتفعيل تحليل الصور.');
-        return;
-      }
-
+      if (!currentImageBase64) return;
       const btn = document.getElementById('analyzeBtn');
       const status = document.getElementById('statusMsg');
       btn.disabled = true;
       status.classList.remove('hidden');
-      status.textContent = 'جاري تحليل الوجبة...';
-
-      const prompt = `حلل صورة الطعام وأرجع فقط كائن JSON صالح بدون أي نص إضافي بالصيغة التالية:
-{"name":"اسم الوجبة بالعربية","weight_g":300,"calories":500,"protein_g":25,"carbs_g":55,"fat_g":18,"items":["مكون 1","مكون 2"]}`;
+      status.textContent = 'جاري تحليل الوجبة عبر الخادم...';
 
       try {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        const res = await fetch(PROXY_URL, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
-            contents: [{
-              parts: [
-                { text: prompt },
-                { inline_data: { mime_type: currentMimeType, data: currentImageBase64 } }
-              ]
-            }]
+            imageBase64: currentImageBase64,
+            mimeType: currentMimeType
           })
         });
         const data = await res.json();
-        const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        const jsonMatch = text.match(/\{[\s\S]*\}/);
-        if (!jsonMatch) throw new Error('تعذّر قراءة النتيجة');
-        lastResult = JSON.parse(jsonMatch[0]);
+        if (data.error) throw new Error(data.error);
+        lastResult = data;
         multiplier = 1;
         displayResult();
         status.classList.add('hidden');
       } catch (err) {
-        status.textContent = 'حدث خطأ أثناء التحليل. تأكد من الاتصال ومفتاح API.';
+        status.textContent = 'تعذّر التحليل: ' + (err.message || 'تأكد من الاتصال ورابط Apps Script');
       } finally {
         btn.disabled = false;
       }
@@ -364,7 +346,6 @@
 
     function openSettings() {
       document.getElementById('goalInput').value = getGoal();
-      document.getElementById('apiKeyInput').value = localStorage.getItem('geminiApiKey') || '';
       document.getElementById('settingsModal').classList.remove('hidden');
     }
 
@@ -374,9 +355,7 @@
 
     function saveSettings() {
       const g = Number(document.getElementById('goalInput').value) || 2000;
-      const k = document.getElementById('apiKeyInput').value.trim();
       localStorage.setItem('dailyGoal', g);
-      localStorage.setItem('geminiApiKey', k);
       closeSettings();
       renderLog();
     }
