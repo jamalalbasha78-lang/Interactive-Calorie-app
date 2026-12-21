@@ -166,7 +166,7 @@
   </div>
 
   <script>
-    const PROXY_URL = 'https://script.google.com/macros/s/AKfycbz4dRh-1ZEglsambySpLW8ZrM1esSgxbaAQl2nHPMl_vjjAHjpgNphQPhny_RymVNlO/exec';
+    const PROXY_URL = 'https://script.google.com/macros/s/AKfycbzXNnCFuqVfM5de0_4--OzjlafULM3ApvBjah8PZ-DySEgYOVde1tWFkK7vHf5vXDKi/exec';
     let currentImageBase64 = '';
     let currentMimeType = 'image/jpeg';
     let lastResult = null;
@@ -205,16 +205,30 @@
     function handleImage(e) {
       const file = e.target.files[0];
       if (!file) return;
-      currentMimeType = file.type || 'image/jpeg';
+
       const reader = new FileReader();
       reader.onload = (ev) => {
-        const dataUrl = ev.target.result;
-        document.getElementById('foodPreview').src = dataUrl;
-        document.getElementById('foodPreview').classList.remove('hidden');
-        document.getElementById('placeholderText').classList.add('hidden');
-        currentImageBase64 = dataUrl.split(',')[1];
-        document.getElementById('analyzeBtn').disabled = false;
-        document.getElementById('resultCard').classList.add('hidden');
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 800;
+          const scale = Math.min(1, maxW / img.width);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          const compressedUrl = canvas.toDataURL('image/jpeg', 0.75);
+          currentMimeType = 'image/jpeg';
+          currentImageBase64 = compressedUrl.split(',')[1];
+
+          document.getElementById('foodPreview').src = compressedUrl;
+          document.getElementById('foodPreview').classList.remove('hidden');
+          document.getElementById('placeholderText').classList.add('hidden');
+          document.getElementById('analyzeBtn').disabled = false;
+          document.getElementById('resultCard').classList.add('hidden');
+        };
+        img.src = ev.target.result;
       };
       reader.readAsDataURL(file);
     }
@@ -370,7 +384,7 @@
   </script>
   <script>
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js?v=2');
+      navigator.serviceWorker.register('./sw.js?v=3');
     }
   </script>
 </body>
